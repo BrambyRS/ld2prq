@@ -100,6 +100,7 @@ std::string latin1_to_utf8(const char* buf, std::size_t len) {
  */
 LDHeader::LDHeader(std::ifstream& file) {
     LDHeaderRaw raw{};
+    // Try to read the raw header bytes and cast them into the LDHeaderRaw structure.
     if (!file.read(reinterpret_cast<char*>(&raw), sizeof(LDHeaderRaw)))
         throw std::runtime_error("Failed to read LD file header");
 
@@ -110,14 +111,14 @@ LDHeader::LDHeader(std::ifstream& file) {
     // The channel count is stored in both the low and high 16 bits.
     num_channs = raw.num_channs & 0xFFFF;
 
-    date          = latin1_to_utf8(raw.date,          sizeof(raw.date));
-    time          = latin1_to_utf8(raw.time_str,      sizeof(raw.time_str));
-    driver        = latin1_to_utf8(raw.driver,        sizeof(raw.driver));
-    vehicle_id    = latin1_to_utf8(raw.vehicleid,     sizeof(raw.vehicleid));
-    venue         = latin1_to_utf8(raw.venue,         sizeof(raw.venue));
+    date = latin1_to_utf8(raw.date, sizeof(raw.date));
+    time = latin1_to_utf8(raw.time_str, sizeof(raw.time_str));
+    driver = latin1_to_utf8(raw.driver, sizeof(raw.driver));
+    vehicle_id = latin1_to_utf8(raw.vehicleid, sizeof(raw.vehicleid));
+    venue = latin1_to_utf8(raw.venue, sizeof(raw.venue));
     short_comment = latin1_to_utf8(raw.short_comment, sizeof(raw.short_comment));
-    event         = latin1_to_utf8(raw.event,         sizeof(raw.event));
-    session       = latin1_to_utf8(raw.session,       sizeof(raw.session));
+    event = latin1_to_utf8(raw.event, sizeof(raw.event));
+    session = latin1_to_utf8(raw.session, sizeof(raw.session));
 }
 
 LDHeader::~LDHeader() = default;
