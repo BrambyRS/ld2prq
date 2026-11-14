@@ -6,4 +6,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_executable(ld2prq src/main.cpp)
+add_executable(ld2prq)
+target_sources(ld2prq PRIVATE src/main.cpp src/LDParser.cpp)
+target_include_directories(ld2prq PRIVATE include)
