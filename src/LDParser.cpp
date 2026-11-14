@@ -274,6 +274,7 @@ LDChannel::LDChannel(std::ifstream& file, uint32_t meta_offset) {
     shift = raw.shift;
     mul = raw.mul;
     scale = raw.scale;
+    dec_exp = raw._unk1;  // 4th int16 after shift/mul/scale; this is the decimal exponent
     dtype_a = raw.dtype_a;
     dtype = raw.dtype;
     sample_type = decodeSampleType(raw.dtype_a, raw.dtype);

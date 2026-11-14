@@ -6,6 +6,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew")
+
+find_package(Arrow REQUIRED)
+find_package(Parquet REQUIRED)
+
 add_executable(ld2prq)
 target_sources(ld2prq PRIVATE src/main.cpp src/LDParser.cpp)
 target_include_directories(ld2prq PRIVATE include)
+target_link_libraries(ld2prq PRIVATE Arrow::arrow_shared Parquet::parquet_shared)

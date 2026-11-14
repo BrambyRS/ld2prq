@@ -72,9 +72,9 @@ enum class SampleType {
  * strings. The raw sample data is stored separately and is read on demand via
  * @c readSamples().
  *
- * @note Scaling (@c shift, @c mul, @c scale) is stored but not applied by
- *       @c readSamples(). Float channels are already in physical units; integer
- *       channels may require the caller to apply @c (raw + shift) * mul / scale.
+ * @note Scaling is applied by the caller, not by @c readSamples(). Float
+ *       channels are already in physical units. Integer channels use:
+ *       @c physical = raw * mul / (scale × 10^dec_exp) + shift
  *
  * @see readChannels()
  */
@@ -84,9 +84,10 @@ public:
     uint32_t data_ptr;      ///< File offset to the raw sample data for this channel.
     uint32_t data_len;      ///< Number of samples stored for this channel.
     uint16_t freq;          ///< Recording frequency in Hz.
-    int16_t shift;          ///< Scaling addend: physical = (raw + shift) * mul / scale.
+    int16_t shift;          ///< Scaling shift: physical = raw * mul / (scale × 10^dec_exp) + shift.
     int16_t mul;            ///< Scaling multiplier.
     int16_t scale;          ///< Scaling divisor.
+    int16_t dec_exp;        ///< Decimal exponent (4th int16 in metadata block); effective divisor is scale × 10^dec_exp.
     uint16_t dtype_a;       ///< Raw primary type discriminator read from the metadata block.
     uint16_t dtype;         ///< Raw secondary type discriminator read from the metadata block.
     std::string name;       ///< Channel name (max 31 characters).
