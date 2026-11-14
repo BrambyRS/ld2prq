@@ -1,6 +1,7 @@
 #include "LDParser.hpp"
 
 #include <cstring>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -60,6 +61,56 @@ struct LDHeaderRaw {
 static_assert(sizeof(LDHeaderRaw) == 1890, "LDHeaderRaw size mismatch");
 
 /**
+ * @brief Raw binary layout of one channel metadata block (little-endian, 124 bytes).
+ *
+ * Each block is a node in the channel doubly-linked list. @c next_meta_ptr chains
+ * to the following block; a value of zero marks the end of the list.
+ *
+ * The sample data type is encoded across two fields:
+ * @verbatim
+ *   dtype_a       dtype  → SampleType
+ *   0x07          2      → Float16
+ *   0x07          4      → Float32
+ *   0x06          any    → Int32
+ *   0x00/0x03/0x05  2    → Int16
+ *   0x00/0x03/0x05  4    → Int32
+ *   0x08          0x08   → Float64
+ * @endverbatim
+ * The @c dtype field encodes the byte size of the sample (2 or 4); it is NOT
+ * a 1-based index.
+ */
+#pragma pack(push, 1)
+struct LDChannelRaw {
+    uint32_t prev_meta_ptr; ///< File offset to the previous metadata block.
+    uint32_t next_meta_ptr; ///< File offset to the next metadata block; 0 if last.
+    uint32_t data_ptr;      ///< File offset to the raw sample data.
+    uint32_t data_len;      ///< Number of samples.
+    uint16_t _unk0;         ///< Unknown counter field.
+    uint16_t dtype_a;       ///< Primary type discriminator (see table above).
+    uint16_t dtype;         ///< Secondary type discriminator (see table above).
+    uint16_t freq;          ///< Recording frequency in Hz.
+    int16_t shift;          ///< Scaling addend.
+    int16_t mul;            ///< Scaling multiplier.
+    int16_t scale;          ///< Scaling divisor.
+    int16_t _unk1;
+    char name[32];          ///< Channel name.
+    char unit[8];           ///< Physical unit string (e.g. "rpm").
+    char short_name[8];     ///< Short channel name.
+    char unit_tail[12];     ///< Unknown trailing unit bytes.
+    float display_min;      ///< Display range minimum.
+    float display_max;      ///< Display range maximum.
+    uint8_t dec;            ///< Number of decimal places for display.
+    uint8_t sample_mode;    ///< Sampling mode.
+    uint8_t display_format; ///< Display format identifier.
+    uint8_t _pad[13];
+    uint32_t channel_md_ptr; ///< File offset to optional extended channel metadata.
+    uint32_t extra_md_ptr;   ///< File offset to optional extra metadata.
+};
+#pragma pack(pop)
+
+static_assert(sizeof(LDChannelRaw) == 124, "LDChannelRaw size mismatch");
+
+/**
  * @brief Converts a fixed-length Latin-1 buffer to a UTF-8 @c std::string.
  *
  * MoTeC LD files encode strings in Windows-1252 / Latin-1. ASCII bytes (< 0x80)
@@ -86,7 +137,85 @@ std::string latin1_to_utf8(const char* buf, std::size_t len) {
     return result;
 }
 
+/**
+ * @brief Decodes the two on-disk type fields into a @c SampleType.
+ *
+ * @param dtype_a  Primary type discriminator from the channel metadata block.
+ * @param dtype    Secondary type discriminator from the channel metadata block.
+ * @return  The corresponding @c SampleType, or @c SampleType::Unknown if the
+ *          combination is not recognised.
+ */
+SampleType decodeSampleType(uint16_t dtype_a, uint16_t dtype) {
+    switch (dtype_a) {
+    case 0x07:
+        if (dtype == 2)
+            return SampleType::Float16;
+        if (dtype == 4)
+            return SampleType::Float32;
+        break;
+    case 0x06:
+        return SampleType::Int32;
+    case 0x00:
+    case 0x03:
+    case 0x05:
+        if (dtype == 2)
+            return SampleType::Int16;
+        if (dtype == 4)
+            return SampleType::Int32;
+        break;
+    case 0x08:
+        if (dtype == 0x08)
+            return SampleType::Float64;
+        break;
+    }
+    return SampleType::Unknown;
+}
+
+/**
+ * @brief Converts an IEEE 754 half-precision value to @c float using bit manipulation.
+ *
+ * @param h  Raw 16-bit half-precision bits.
+ * @return   The equivalent single-precision @c float.
+ */
+float float16_to_float32(uint16_t h) {
+    const uint32_t sign = (h >> 15u) & 1u;
+    const uint32_t exp = (h >> 10u) & 0x1Fu;
+    const uint32_t mant = h & 0x3FFu;
+
+    uint32_t bits;
+    if (exp == 0) {
+        // Zero or subnormal: map to a true zero (subnormals are rare in this context).
+        bits = sign << 31u;
+    } else if (exp == 31u) {
+        // Infinity or NaN.
+        bits = (sign << 31u) | 0x7F800000u | (mant << 13u);
+    } else {
+        // Normalised: re-bias the exponent from 15 to 127.
+        bits = (sign << 31u) | ((exp + 127u - 15u) << 23u) | (mant << 13u);
+    }
+
+    float result;
+    std::memcpy(&result, &bits, sizeof(result));
+    return result;
+}
+
+/**
+ * @brief Reads @p count raw values of type @p T from @p file and widens them to @c double.
+ *
+ * @tparam T  Arithmetic type matching the on-disk sample format.
+ * @throws std::runtime_error if fewer than @p count samples can be read.
+ */
+template <typename T>
+std::vector<double> read_typed(std::ifstream& file, uint32_t count) {
+    std::vector<T> raw(count);
+    if (!file.read(reinterpret_cast<char*>(raw.data()), count * sizeof(T)))
+        throw std::runtime_error("Failed to read channel samples");
+    return std::vector<double>(raw.begin(), raw.end());
+}
+
 } // namespace
+
+// ─── LDHeader ────────────────────────────────────────────────────────────────
 
 /**
  * @brief Parses the LD file header from the current position of @p file.
@@ -100,7 +229,6 @@ std::string latin1_to_utf8(const char* buf, std::size_t len) {
  */
 LDHeader::LDHeader(std::ifstream& file) {
     LDHeaderRaw raw{};
-    // Try to read the raw header bytes and cast them into the LDHeaderRaw structure.
     if (!file.read(reinterpret_cast<char*>(&raw), sizeof(LDHeaderRaw)))
         throw std::runtime_error("Failed to read LD file header");
 
@@ -122,3 +250,112 @@ LDHeader::LDHeader(std::ifstream& file) {
 }
 
 LDHeader::~LDHeader() = default;
+
+// ─── LDChannel ───────────────────────────────────────────────────────────────
+
+/**
+ * @brief Constructs an LDChannel by seeking to @p meta_offset and reading 124 bytes.
+ *
+ * @param file        An open binary input stream for the LD file.
+ * @param meta_offset File offset of this channel's metadata block.
+ * @throws std::runtime_error if the seek or read fails.
+ */
+LDChannel::LDChannel(std::ifstream& file, uint32_t meta_offset) {
+    file.seekg(meta_offset);
+    LDChannelRaw raw{};
+    if (!file.read(reinterpret_cast<char*>(&raw), sizeof(LDChannelRaw)))
+        throw std::runtime_error("Failed to read channel metadata at offset " +
+                                 std::to_string(meta_offset));
+
+    next_meta_ptr = raw.next_meta_ptr;
+    data_ptr = raw.data_ptr;
+    data_len = raw.data_len;
+    freq = raw.freq;
+    shift = raw.shift;
+    mul = raw.mul;
+    scale = raw.scale;
+    dtype_a = raw.dtype_a;
+    dtype = raw.dtype;
+    sample_type = decodeSampleType(raw.dtype_a, raw.dtype);
+
+    name = latin1_to_utf8(raw.name, sizeof(raw.name));
+    unit = latin1_to_utf8(raw.unit, sizeof(raw.unit));
+    short_name = latin1_to_utf8(raw.short_name, sizeof(raw.short_name));
+}
+
+LDChannel::~LDChannel() = default;
+
+/**
+ * @brief Reads and decodes the raw sample data for this channel.
+ *
+ * Seeks to @c data_ptr and reads @c data_len samples according to @c sample_type,
+ * widening each value to @c double. For @c Float16 samples the conversion from
+ * half-precision to single-precision is performed via bit manipulation before
+ * widening. No shift/mul/scale is applied.
+ *
+ * @param file  An open binary input stream for the same LD file.
+ * @return      Ordered vector of @c data_len decoded sample values.
+ * @throws std::runtime_error if @c sample_type is @c Unknown or the read fails.
+ */
+std::vector<double> LDChannel::readSamples(std::ifstream& file) const {
+    if (sample_type == SampleType::Unknown) {
+        std::ostringstream msg;
+        msg << "Cannot read samples for channel '" << name << "': unknown sample type (dtype_a=0x"
+            << std::hex << dtype_a << " dtype=0x" << dtype << std::dec << ")";
+        throw std::runtime_error(msg.str());
+    }
+
+    file.seekg(data_ptr);
+
+    if (sample_type == SampleType::Float16) {
+        std::vector<uint16_t> raw(data_len);
+        if (!file.read(reinterpret_cast<char*>(raw.data()), data_len * sizeof(uint16_t)))
+            throw std::runtime_error("Failed to read float16 samples for channel '" + name + "'");
+        std::vector<double> result(data_len);
+        for (uint32_t i = 0; i < data_len; ++i)
+            result[i] = static_cast<double>(float16_to_float32(raw[i]));
+        return result;
+    }
+
+    switch (sample_type) {
+    case SampleType::Float32:
+        return read_typed<float>(file, data_len);
+    case SampleType::Float64:
+        return read_typed<double>(file, data_len);
+    case SampleType::Int16:
+        return read_typed<int16_t>(file, data_len);
+    case SampleType::Int32:
+        return read_typed<int32_t>(file, data_len);
+    default:
+        break; // unreachable: Unknown handled above
+    }
+    return {};
+}
+
+// ─── readChannels ────────────────────────────────────────────────────────────
+
+/**
+ * @brief Reads all channel metadata blocks by following the linked list.
+ *
+ * @param file        An open binary input stream for the LD file.
+ * @param meta_offset File offset of the first channel metadata block.
+ * @param data_offset File offset of the first sample data block (sentinel bound).
+ * @return  Ordered list of channels as they appear in the linked list.
+ */
+std::vector<LDChannel> readChannels(std::ifstream& file, uint32_t meta_offset,
+                                    uint32_t data_offset) {
+    std::vector<LDChannel> channels;
+
+    while (meta_offset != 0 && meta_offset < data_offset) {
+        LDChannel chan(file, meta_offset);
+
+        // A blank sentinel block signals the end of the list.
+        if (chan.sample_type == SampleType::Unknown && chan.data_len == 0 && chan.name.empty())
+            break;
+
+        channels.push_back(chan);
+        meta_offset = chan.next_meta_ptr;
+    }
+
+    return channels;
+}

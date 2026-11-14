@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
+#include <vector>
 
 /**
  * @brief Parsed representation of a MoTeC LD file header.
@@ -38,8 +39,8 @@ public:
      * @brief Constructs an LDHeader by reading from the given file stream.
      *
      * Reads exactly 1890 bytes starting at the current stream position and
-     * populates all member fields. The stream position is advanced past the header
-     * on success.
+     * populates all member fields. The channel count is extracted from the low 16 bits of the
+     * packed @c num_channs field (stored on disk as @c (n << 16) | n).
      *
      * @param file  An open binary input stream positioned at the start of the LD file.
      * @throws std::runtime_error if the stream contains fewer bytes than the header requires.
@@ -47,3 +48,91 @@ public:
     LDHeader(std::ifstream& file);
     ~LDHeader();
 };
+
+/**
+ * @brief Data type of raw channel samples as stored in the LD file.
+ *
+ * The on-disk type is encoded across two fields (@c dtype_a and @c dtype) in the
+ * channel metadata block. This enum represents the decoded result.
+ */
+enum class SampleType {
+    Unknown, ///< Unrecognised @c dtype_a / @c dtype combination; channel should be skipped.
+    Float16, ///< IEEE 754 half-precision float (dtype_a=0x07, dtype=2; 2 bytes per sample).
+    Float32, ///< IEEE 754 single-precision float (dtype_a=0x07, dtype=4; 4 bytes per sample).
+    Float64, ///< IEEE 754 double-precision float (dtype_a=0x08, dtype=0x08; 8 bytes per sample).
+    Int16,   ///< Signed 16-bit integer (dtype_a=0x00/0x03/0x05, dtype=2; 2 bytes per sample).
+    Int32,   ///< Signed 32-bit integer (dtype_a=0x00/0x03/0x05/0x06, dtype=4; 4 bytes per sample).
+};
+
+/**
+ * @brief Parsed metadata for a single channel in a MoTeC LD file.
+ *
+ * Channel metadata blocks form a doubly-linked list in the file; each block holds
+ * navigation pointers, data-type information, scaling coefficients, and descriptive
+ * strings. The raw sample data is stored separately and is read on demand via
+ * @c readSamples().
+ *
+ * @note Scaling (@c shift, @c mul, @c scale) is stored but not applied by
+ *       @c readSamples(). Float channels are already in physical units; integer
+ *       channels may require the caller to apply @c (raw + shift) * mul / scale.
+ *
+ * @see readChannels()
+ */
+class LDChannel {
+public:
+    uint32_t next_meta_ptr; ///< File offset to the next channel metadata block; 0 if last.
+    uint32_t data_ptr;      ///< File offset to the raw sample data for this channel.
+    uint32_t data_len;      ///< Number of samples stored for this channel.
+    uint16_t freq;          ///< Recording frequency in Hz.
+    int16_t shift;          ///< Scaling addend: physical = (raw + shift) * mul / scale.
+    int16_t mul;            ///< Scaling multiplier.
+    int16_t scale;          ///< Scaling divisor.
+    uint16_t dtype_a;       ///< Raw primary type discriminator read from the metadata block.
+    uint16_t dtype;         ///< Raw secondary type discriminator read from the metadata block.
+    std::string name;       ///< Channel name (max 31 characters).
+    std::string short_name; ///< Short channel name (max 7 characters).
+    std::string unit;       ///< Physical unit string (max 7 characters), e.g. "rpm", "km/h".
+    SampleType sample_type; ///< Decoded data type of the raw sample values.
+
+    /**
+     * @brief Constructs an LDChannel by reading one metadata block from @p file.
+     *
+     * Seeks to @p meta_offset, reads exactly 124 bytes, and populates all member
+     * fields. The sample type is decoded from the two on-disk type fields.
+     *
+     * @param file        An open binary input stream for the LD file.
+     * @param meta_offset File offset of this channel's metadata block.
+     * @throws std::runtime_error if the seek or read fails.
+     */
+    LDChannel(std::ifstream& file, uint32_t meta_offset);
+    ~LDChannel();
+
+    /**
+     * @brief Reads and decodes the raw sample data for this channel.
+     *
+     * Seeks to @c data_ptr, reads @c data_len samples according to @c sample_type,
+     * and returns them as @c double values. No shift/mul/scale is applied.
+     *
+     * @param file  An open binary input stream for the same LD file.
+     * @return      Ordered vector of @c data_len decoded sample values.
+     * @throws std::runtime_error if @c sample_type is @c Unknown or the read fails.
+     */
+    std::vector<double> readSamples(std::ifstream& file) const;
+};
+
+/**
+ * @brief Reads all channel metadata blocks from an LD file by following the linked list.
+ *
+ * Starting at @p meta_offset, repeatedly constructs @c LDChannel objects and follows
+ * @c next_meta_ptr until the pointer is zero or a blank sentinel block is encountered.
+ * Channels with an unknown sample type, zero samples, and an empty name are skipped.
+ *
+ * @param file        An open binary input stream for the LD file.
+ * @param meta_offset File offset of the first channel metadata block
+ *                    (from @c LDHeader::channel_md_offset).
+ * @param data_offset File offset of the first sample data block
+ *                    (from @c LDHeader::channel_data_offset); used only as a sentinel bound.
+ * @return  Ordered list of channels as they appear in the linked list.
+ */
+std::vector<LDChannel> readChannels(std::ifstream& file, uint32_t meta_offset,
+                                    uint32_t data_offset);
