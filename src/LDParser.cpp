@@ -111,6 +111,78 @@ struct LDChannelRaw {
 static_assert(sizeof(LDChannelRaw) == 124, "LDChannelRaw size mismatch");
 
 /**
+ * @brief Raw binary layout of the LD file event section.
+ *
+ * Mirrors the on-disk structure exactly (little-endian, 1156 bytes).
+ * Unknown and reserved regions are represented as padding byte arrays so that
+ * a single @c file.read() call fills the entire header without manual seeking.
+ *
+ * Field offsets (hex):
+ * @verbatim
+ * 0x000  name              0x040  session
+ * 0x080  comment           0x0C0  venue_ptr
+ * @endverbatim
+ */
+#pragma pack(push, 1)
+struct LDEvent {
+    char name[64];
+    char session[64];
+    char comment[1024];
+    uint32_t venue_ptr;
+};
+#pragma pack(pop)
+
+static_assert(sizeof(LDEvent) == 1156, "LDEvent size mismatch");
+
+/**
+ * @brief Raw binary layout of the LD file venue section.
+ *
+ * Mirrors the on-disk structure exactly (little-endian, 1102 bytes).
+ * Unknown and reserved regions are represented as padding byte arrays so that
+ * a single @c file.read() call fills the entire header without manual seeking.
+ *
+ * Field offsets (hex):
+ * @verbatim
+ * 0x000  name              0x040  unknown
+ * 0x40A  vehicle_ptr
+ * @endverbatim
+ */
+#pragma pack(push, 1)
+struct LDVenue {
+    char name[64];
+    char _pad[1034];
+    uint32_t vehicle_ptr;
+};
+#pragma pack(pop)
+
+static_assert(sizeof(LDVenue) == 1102, "LDVenue size mismatch");
+
+/**
+ * @brief Raw binary layout of the LD file vehicle section.
+ *
+ * Mirrors the on-disk structure exactly (little-endian, 260 bytes).
+ * Unknown and reserved regions are represented as padding byte arrays so that
+ * a single @c file.read() call fills the entire header without manual seeking.
+ *
+ * Field offsets (hex):
+ * @verbatim
+ * 0x000  name              0x040  unknown           0x0C0  weight
+ * 0x100  type              0x120  comment
+ * @endverbatim
+ */
+#pragma pack(push, 1)
+struct LDVehicle {
+    char name[64];
+    char _pad[128];
+    uint32_t weight;
+    char type[32];
+    char comment[32];
+};
+#pragma pack(pop)
+
+static_assert(sizeof(LDVehicle) == 260, "LDVehicle size mismatch");
+
+/**
  * @brief Converts a fixed-length Latin-1 buffer to a UTF-8 @c std::string.
  *
  * MoTeC LD files encode strings in Windows-1252 / Latin-1. ASCII bytes (< 0x80)
