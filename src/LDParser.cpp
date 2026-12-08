@@ -124,7 +124,7 @@ static_assert(sizeof(LDChannelRaw) == 124, "LDChannelRaw size mismatch");
  * @endverbatim
  */
 #pragma pack(push, 1)
-struct LDEvent {
+struct LDEventRaw {
     char name[64];
     char session[64];
     char comment[1024];
@@ -132,7 +132,7 @@ struct LDEvent {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(LDEvent) == 1156, "LDEvent size mismatch");
+static_assert(sizeof(LDEventRaw) == 1156, "LDEvent size mismatch");
 
 /**
  * @brief Raw binary layout of the LD file venue section.
@@ -148,14 +148,14 @@ static_assert(sizeof(LDEvent) == 1156, "LDEvent size mismatch");
  * @endverbatim
  */
 #pragma pack(push, 1)
-struct LDVenue {
+struct LDVenueRaw {
     char name[64];
     char _pad[1034];
     uint32_t vehicle_ptr;
 };
 #pragma pack(pop)
 
-static_assert(sizeof(LDVenue) == 1102, "LDVenue size mismatch");
+static_assert(sizeof(LDVenueRaw) == 1102, "LDVenue size mismatch");
 
 /**
  * @brief Raw binary layout of the LD file vehicle section.
@@ -171,7 +171,7 @@ static_assert(sizeof(LDVenue) == 1102, "LDVenue size mismatch");
  * @endverbatim
  */
 #pragma pack(push, 1)
-struct LDVehicle {
+struct LDVehicleRaw {
     char name[64];
     char _pad[128];
     uint32_t weight;
@@ -180,7 +180,7 @@ struct LDVehicle {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(LDVehicle) == 260, "LDVehicle size mismatch");
+static_assert(sizeof(LDVehicleRaw) == 260, "LDVehicle size mismatch");
 
 /**
  * @brief Converts a fixed-length Latin-1 buffer to a UTF-8 @c std::string.
