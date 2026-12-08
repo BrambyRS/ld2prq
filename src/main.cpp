@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
 #include <arrow/api.h>
 #include <arrow/io/api.h>
 #include <parquet/arrow/writer.h>
@@ -65,7 +66,7 @@ int main(int argc, const char** argv) {
     const std::filesystem::path out_dir = std::filesystem::path(ld_path).parent_path();
     const std::string ld_stem = std::filesystem::path(ld_path).stem().string();
 
-    // ── Read all samples ────────────────────────────────────────────────────
+    // ── Read all samples ─────────────────────────────────────────────────────
     struct ChanData {
         const LDChannel* meta;
         std::vector<double> samples;
@@ -93,7 +94,13 @@ int main(int argc, const char** argv) {
         return 1;
     }
 
-    // ── Build .prq (continuous channel data) ───────────────────────────────
+    // ── Read event, venue, and vehicle metadata ──────────────────────────────
+
+    LDEvent event(ld_file, header.event_offset);
+    LDVenue venue(ld_file, event.venue_ptr);
+    LDVehicle vehicle(ld_file, venue.vehicle_ptr);
+
+    // ── Build .prq (continuous channel data) ─────────────────────────────────
     // All channels are resampled to a common time axis at max_freq using
     // zero-order hold (each sample repeated for the duration it was current).
     std::vector<std::shared_ptr<arrow::Field>> fields;
@@ -152,7 +159,34 @@ int main(int argc, const char** argv) {
     std::cout << "\nWrote " << prq_path.filename().string()
               << "  (" << max_rows << " rows × " << arrays.size() << " cols)\n";
 
-    // ── Build .prqm (session metadata) ─────────────────────────────────────
+    // ── Build .prqm (session metadata json) ──────────────────────────────────
+
+    nlohmann::json prqm;
+    prqm["driver"] = header.driver;
+    prqm["vehicle_id"] = header.vehicle_id;
+    prqm["venue"] = header.venue;
+    prqm["event"] = header.event;
+    prqm["session"] = header.session;
+    prqm["short_comment"] = header.short_comment;
+    prqm["date"] = header.date;
+    prqm["time"] = header.time;
+    prqm["num_channels"] = static_cast<int32_t>(loaded.size());
+    prqm["event_metadata"] = {
+        {"name", event.name},
+        {"session", event.session},
+        {"comment", event.comment}
+    };
+    prqm["venue_metadata"] = {
+        {"name", venue.name}
+    };
+    prqm["vehicle_metadata"] = {
+        {"id", vehicle.id},
+        {"weight", vehicle.weight},
+        {"type", vehicle.type},
+        {"comment", vehicle.comment}
+    };
+
+
     auto str_arr = [](const std::string& val) -> std::shared_ptr<arrow::Array> {
         arrow::StringBuilder b;
         ok(b.Append(val));
@@ -169,31 +203,7 @@ int main(int argc, const char** argv) {
     };
 
     const auto prqm_path = out_dir / (ld_stem + ".prqm");
-    write_parquet(
-        arrow::Table::Make(
-            arrow::schema({
-                arrow::field("driver", arrow::utf8()),
-                arrow::field("vehicle_id", arrow::utf8()),
-                arrow::field("venue", arrow::utf8()),
-                arrow::field("event", arrow::utf8()),
-                arrow::field("session", arrow::utf8()),
-                arrow::field("short_comment", arrow::utf8()),
-                arrow::field("date", arrow::utf8()),
-                arrow::field("time", arrow::utf8()),
-                arrow::field("num_channels", arrow::int32()),
-            }),
-            {
-                str_arr(header.driver),
-                str_arr(header.vehicle_id),
-                str_arr(header.venue),
-                str_arr(header.event),
-                str_arr(header.session),
-                str_arr(header.short_comment),
-                str_arr(header.date),
-                str_arr(header.time),
-                int_arr(static_cast<int32_t>(loaded.size())),
-            }),
-        prqm_path);
+    std::ofstream(prqm_path) << prqm.dump(2);
     std::cout << "Wrote " << prqm_path.filename().string() << "\n";
 
     return 0;

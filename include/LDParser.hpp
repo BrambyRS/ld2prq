@@ -137,3 +137,61 @@ public:
  */
 std::vector<LDChannel> readChannels(std::ifstream& file, uint32_t meta_offset,
                                     uint32_t data_offset);
+
+
+/**
+ * @brief Reads all event metadata blocks from an LD file by following the linked list.
+
+ * Starting at @p offset, constructs a single @c LDEvent object.
+ * @param file        An open binary input stream for the LD file.
+ * @param offset      File offset of the first event metadata block
+ *                    (from @c LDHeader::event_md_offset).
+ * @return  Ordered list of events as they appear in the linked list.
+ */
+class LDEvent {
+public:
+    std::string name;       ///< Event name (max 63 characters).
+    std::string session;    ///< Session name (max 63 characters).
+    std::string comment;    ///< Free-text comment (max 1023 characters).
+    uint32_t venue_ptr;     ///< File offset of the associated venue metadata block.
+
+    LDEvent(std::ifstream& file, uint32_t offset);
+    ~LDEvent();
+};
+
+
+/**
+ * @brief Represents a venue in the LD file.
+ * 
+ * Starting at @p offset, constructs a single @c LDVenue object.
+ * @param file        An open binary input stream for the LD file.
+ * @param offset      File offset of the venue metadata block.
+ * @return  Constructed @c LDVenue object.
+ */
+class LDVenue {
+public:
+    std::string name;       ///< Venue name (max 63 characters).
+    uint32_t vehicle_ptr;   ///< File offset of the associated vehicle metadata block.
+
+    LDVenue(std::ifstream& file, uint32_t offset);
+    ~LDVenue();
+};
+
+/**
+ * @brief Represents a vehicle in the LD file.
+ * 
+ * Starting at @p offset, constructs a single @c LDVehicle object.
+ * @param file        An open binary input stream for the LD file.
+ * @param offset      File offset of the vehicle metadata block.
+ * @return  Constructed @c LDVehicle object.
+ */
+class LDVehicle {
+public:
+    std::string id;          ///< Vehicle ID (max 63 characters).
+    uint32_t weight;         ///< Vehicle weight.
+    std::string type;        ///< Vehicle type (max 63 characters).
+    std::string comment;     ///< Free-text comment (max 1023 characters).
+
+    LDVehicle(std::ifstream& file, uint32_t offset);
+    ~LDVehicle();
+};

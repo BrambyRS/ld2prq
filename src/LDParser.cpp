@@ -432,3 +432,40 @@ std::vector<LDChannel> readChannels(std::ifstream& file, uint32_t meta_offset,
 
     return channels;
 }
+
+// ─── LD Event Information ────────────────────────────────────────────────────
+
+LDEvent::LDEvent(std::ifstream& file, uint32_t offset) {
+    file.seekg(offset);
+    LDEventRaw raw;
+    if(!file.read(reinterpret_cast<char*>(&raw), sizeof(LDEventRaw)))
+        throw std::runtime_error("Failed to read LDEvent at offset " + std::to_string(offset));
+    name = std::string(raw.name);
+    session = std::string(raw.session);
+    comment = std::string(raw.comment);
+    venue_ptr = raw.venue_ptr;
+}
+
+LDEvent::~LDEvent() = default;
+
+LDVenue::LDVenue(std::ifstream& file, uint32_t offset) {
+    file.seekg(offset);
+    LDVenueRaw raw;
+    if(!file.read(reinterpret_cast<char*>(&raw), sizeof(LDVenueRaw)))
+        throw std::runtime_error("Failed to read LDVenue at offset " + std::to_string(offset));
+    name = std::string(raw.name);
+    vehicle_ptr = raw.vehicle_ptr;
+}
+LDVenue::~LDVenue() = default;
+
+LDVehicle::LDVehicle(std::ifstream& file, uint32_t offset) {
+    file.seekg(offset);
+    LDVehicleRaw raw;
+    if(!file.read(reinterpret_cast<char*>(&raw), sizeof(LDVehicleRaw)))
+        throw std::runtime_error("Failed to read LDVehicle at offset " + std::to_string(offset));
+    id = std::string(raw.id);
+    weight = raw.weight;
+    type = std::string(raw.type);
+    comment = std::string(raw.comment);
+}
+LDVehicle::~LDVehicle() = default;
