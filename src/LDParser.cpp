@@ -172,7 +172,7 @@ static_assert(sizeof(LDVenueRaw) == 1102, "LDVenue size mismatch");
  */
 #pragma pack(push, 1)
 struct LDVehicleRaw {
-    char name[64];
+    char id[64];
     char _pad[128];
     uint32_t weight;
     char type[32];
