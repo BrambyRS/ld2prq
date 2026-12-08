@@ -6,7 +6,15 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew")
+find_program(BREW brew)
+if(BREW)
+    execute_process(
+        COMMAND ${BREW} --prefix
+        OUTPUT_VARIABLE HOMEBREW_PREFIX
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    list(APPEND CMAKE_PREFIX_PATH "${HOMEBREW_PREFIX}")
+endif()
 
 find_package(Arrow REQUIRED)
 find_package(Parquet REQUIRED)
