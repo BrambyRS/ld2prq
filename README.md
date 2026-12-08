@@ -8,10 +8,30 @@ Running `ld2prq` on `<stem>.ld` produces two files next to the source file:
 
 | File | Contents |
 |------|----------|
-| `<stem>.prq` | All continuous channel data — one `float64 time_s` column followed by one `float32` column per channel, all at the highest recorded frequency (lower-frequency channels are zero-order-hold upsampled). Channel physical units are stored as Arrow field metadata under the key `unit`. |
-| `<stem>.prqm` | Session metadata — a single-row table with `driver`, `vehicle_id`, `venue`, `event`, `session`, `short_comment`, `date`, `time` (all `utf8`) and `num_channels` (`int32`). |
+| `<stem>.prq` | All continuous channel data — one `float64 time_s` column followed by one `float32` column per channel, all at the highest recorded frequency (lower-frequency channels are zero-order-hold upsampled). Channel physical units are stored as Arrow field metadata under the key `unit`. Uses Snappy compression. |
+| `<stem>.prqm` | Session metadata as a pretty-printed JSON file. See [Metadata fields](#metadata-fields) below. |
 
-Both files use Snappy compression.
+### Metadata fields
+
+| Key | Type | Source |
+|-----|------|--------|
+| `driver` | string | LD file header |
+| `vehicle_id` | string | LD file header |
+| `venue` | string | LD file header |
+| `event` | string | LD file header |
+| `session` | string | LD file header |
+| `short_comment` | string | LD file header |
+| `date` | string | LD file header |
+| `time` | string | LD file header |
+| `num_channels` | number | Derived |
+| `event_metadata.name` | string | Event block |
+| `event_metadata.session` | string | Event block |
+| `event_metadata.comment` | string | Event block (long comment) |
+| `venue_metadata.name` | string | Venue block |
+| `vehicle_metadata.id` | string | Vehicle block |
+| `vehicle_metadata.weight` | number | Vehicle block |
+| `vehicle_metadata.type` | string | Vehicle block |
+| `vehicle_metadata.comment` | string | Vehicle block |
 
 ## Usage
 
@@ -22,11 +42,13 @@ ld2prq <path/to/file.ld>
 ### Python quick-start
 
 ```python
+import json
 import pyarrow.parquet as pq
 import pandas as pd
 
 tbl  = pq.read_table("my_session.prq")
-meta = pq.read_table("my_session.prqm").to_pydict()
+with open("my_session.prqm") as f:
+    meta = json.load(f)
 
 df = tbl.to_pandas()
 print(df[["time_s", "Ground Speed", "Engine RPM"]].head())
@@ -34,6 +56,10 @@ print(df[["time_s", "Ground Speed", "Engine RPM"]].head())
 # Channel units are stored in Arrow field metadata
 units = {f.name: (f.metadata or {}).get(b"unit", b"").decode()
          for f in tbl.schema}
+
+# Access event / venue / vehicle detail
+print(meta["event_metadata"]["comment"])
+print(meta["vehicle_metadata"]["type"], meta["vehicle_metadata"]["weight"])
 ```
 
 ## Dependencies
@@ -44,7 +70,7 @@ Requires [Apache Arrow](https://arrow.apache.org/) (≥ 20) with the Parquet com
 brew install apache-arrow
 ```
 
-No other external dependencies — the C++17 standard library covers everything else.
+No other external dependencies — [nlohmann/json](https://github.com/nlohmann/json) is vendored under `include/nlohmann/`, and the C++17 standard library covers everything else.
 
 ## Building
 
@@ -80,4 +106,4 @@ Float channels (`Float16` / `Float32` / `Float64`) are already in physical units
 
 ## Known limitations
 
-- The discrete event block (`.prqe`) is not yet implemented — the `event_offset` pointer in the header is parsed but the block is not read.
+- `.ldx` sidecar files (lap beacon timestamps) are not yet parsed; `total_laps`, `fastest_lap`, and `fastest_lap_time_ms` are not yet included in `.prqm`.
