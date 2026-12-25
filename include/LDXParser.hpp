@@ -1,0 +1,106 @@
+#pragma once
+
+#include <string>
+#include <map>
+#include <variant>
+#include <fstream>
+
+namespace LDXParser {
+
+/**
+ * @brief Maintains the state of the LDX parser tokenizer.
+ *
+ * The tokenizer contains the LDX content as a string and the current cursor position within
+ * that content.
+ *
+ * @note The cursor position is zero-based and indicates the next character to be read.
+ */
+struct Tokenizer {
+    std::string content;
+    size_t cursor_position = 0;
+};
+
+/**
+ * @brief Initializes a tokenizer for the given LDX file.
+ *
+ * Reads the content of the specified file and sets up the tokenizer with the content
+ * and an initial cursor position of zero.
+ *
+ * @param file_path Path to the LDX file to be read.
+ * @return A Tokenizer initialized with the file content.
+ * @throws std::runtime_error If the file cannot be opened.
+ */
+Tokenizer initialise_tokenizer(const std::string& file_path) {
+    std::ifstream file(file_path);
+    if (!file.is_open()) {
+        throw std::runtime_error("Failed to open file: " + file_path);
+    }
+    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    return Tokenizer{content, 0};
+}
+
+namespace TokenTypes {
+
+/**
+ * @brief Represents the start tag of an XML element.
+ *
+ * Contains the tag name, its attributes, and whether it is self-closing.
+ */
+struct StartTag {
+    std::string name;
+    std::map<std::string, std::string> attributes;
+    bool self_closing;
+};
+
+/**
+ * @brief Represents the end tag of an XML element.
+ *
+ * Contains the tag name.
+ */
+struct EndTag {
+    std::string name;
+};
+
+/**
+ * @brief Represents the text content within an XML element.
+ *
+ * Contains the text content as a string.
+ */
+struct Text {
+    std::string content;
+};
+
+/**
+ * @brief Represents the XML declaration at the beginning of an XML document.
+ *
+ * Typically contains the version and encoding information.
+ */
+struct XMLDeclaration {};
+
+/**
+ * @brief Represents the end of the XML document.
+ *
+ * This token is returned when the parser reaches the end of the input content.
+ */
+struct EOFToken {};
+} // namespace TokenTypes
+
+/**
+ * @brief Represents a generic token returned by the LDX parser.
+ *
+ * This is a variant type that can hold any of the specific token types defined
+ * in the TokenTypes namespace.
+ */
+typedef std::variant<TokenTypes::StartTag, TokenTypes::EndTag, TokenTypes::Text,
+                     TokenTypes::XMLDeclaration, TokenTypes::EOFToken>
+    Token;
+/**
+ * @brief Retrieves the next token from the LDX content of the provided tokenizer.
+ *
+ * @param tokenizer Reference to the tokenizer maintaining the current state of the LDX content.
+ * @return The next token as a Token variant.
+ * @throws std::runtime_error If an unexpected end of input or invalid token is encountered.
+ */
+Token next_token(Tokenizer& tokenizer);
+
+} // namespace LDXParser
