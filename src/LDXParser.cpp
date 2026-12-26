@@ -5,7 +5,7 @@
 /**
  * @brief Parses an XML declaration from the tokenizer
  */
-LDXParser::TokenTypes::XMLDeclaration parse_xml_declaration(LDXParser::Tokenizer& tokenizer) {
+XMLParser::TokenTypes::XMLDeclaration parse_xml_declaration(XMLParser::Tokenizer& tokenizer) {
     // For now, just find the closing '?>' and return an empty XMLDeclaration token
 
     while (tokenizer.content[tokenizer.cursor_position] != '>') {
@@ -24,13 +24,13 @@ LDXParser::TokenTypes::XMLDeclaration parse_xml_declaration(LDXParser::Tokenizer
 
     // Increment the cursor to move past the closing '>'
     tokenizer.cursor_position++;
-    return LDXParser::TokenTypes::XMLDeclaration{};
+    return XMLParser::TokenTypes::XMLDeclaration{};
 }
 
 /**
  * @brief Parses a generic tag from the tokenizer
  */
-LDXParser::Token parse_generic_tag(LDXParser::Tokenizer& tokenizer) {
+XMLParser::Token parse_generic_tag(XMLParser::Tokenizer& tokenizer) {
 
     // If the second character after '<' is '/', it's an end tag
     bool is_end_tag = tokenizer.content[tokenizer.cursor_position] == '/';
@@ -58,16 +58,16 @@ LDXParser::Token parse_generic_tag(LDXParser::Tokenizer& tokenizer) {
     }
 
     if (is_end_tag) {
-        return LDXParser::TokenTypes::EndTag{};
+        return XMLParser::TokenTypes::EndTag{};
     } else {
-        return LDXParser::TokenTypes::StartTag{};
+        return XMLParser::TokenTypes::StartTag{};
     }
 }
 
 /**
  * @brief Parses text content from the tokenizer
  */
-LDXParser::TokenTypes::Text parse_text_content(LDXParser::Tokenizer& tokenizer) {
+XMLParser::TokenTypes::Text parse_text_content(XMLParser::Tokenizer& tokenizer) {
     size_t start = tokenizer.cursor_position;
     // Find next '<'
     while (tokenizer.content[tokenizer.cursor_position] != '<') {
@@ -80,14 +80,14 @@ LDXParser::TokenTypes::Text parse_text_content(LDXParser::Tokenizer& tokenizer) 
 
     // Increment the cursor to move past the last character of the text content
     // AFTER extracting the substring, increment the cursor to move past the last character
-    return LDXParser::TokenTypes::Text{
+    return XMLParser::TokenTypes::Text{
         tokenizer.content.substr(start, tokenizer.cursor_position - start)};
 }
 
-LDXParser::Token LDXParser::next_token(LDXParser::Tokenizer& tokenizer) {
+XMLParser::Token XMLParser::next_token(XMLParser::Tokenizer& tokenizer) {
     // If the next character is the end, return the EOF token
     if (tokenizer.cursor_position >= tokenizer.content.size()) {
-        return LDXParser::TokenTypes::EOFToken{};
+        return XMLParser::TokenTypes::EOFToken{};
     }
 
     // Read the next two characters to determine if it's an xml declaration (<?), normal tag
@@ -111,10 +111,10 @@ LDXParser::Token LDXParser::next_token(LDXParser::Tokenizer& tokenizer) {
 int main(int argc, char* argv[]) {
     std::string test_ldx_path = "/Users/rsingh/Repos/ld2prq/test/basic.xml";
 
-    LDXParser::Tokenizer tokenizer;
+    XMLParser::Tokenizer tokenizer;
 
     try {
-        tokenizer = LDXParser::initialise_tokenizer(test_ldx_path);
+        tokenizer = XMLParser::initialise_tokenizer(test_ldx_path);
         std::cout << "Tokenizer initialized successfully." << std::endl;
     } catch (const std::runtime_error& e) {
         std::cerr << "Error: " << e.what() << std::endl;
@@ -124,17 +124,17 @@ int main(int argc, char* argv[]) {
     try {
         while (true) {
             std::cout << "Fetching next token at " << tokenizer.cursor_position << std::endl;
-            LDXParser::Token token = LDXParser::next_token(tokenizer);
+            XMLParser::Token token = XMLParser::next_token(tokenizer);
 
-            if (std::holds_alternative<LDXParser::TokenTypes::XMLDeclaration>(token)) {
+            if (std::holds_alternative<XMLParser::TokenTypes::XMLDeclaration>(token)) {
                 std::cout << "XML Declaration found." << std::endl;
-            } else if (std::holds_alternative<LDXParser::TokenTypes::Text>(token)) {
+            } else if (std::holds_alternative<XMLParser::TokenTypes::Text>(token)) {
                 std::cout << "Text content found." << std::endl;
-            } else if (std::holds_alternative<LDXParser::TokenTypes::StartTag>(token) ||
-                       std::holds_alternative<LDXParser::TokenTypes::EndTag>(token)) {
+            } else if (std::holds_alternative<XMLParser::TokenTypes::StartTag>(token) ||
+                       std::holds_alternative<XMLParser::TokenTypes::EndTag>(token)) {
                 std::cout << "Generic tag found." << std::endl;
             }
-            if (std::holds_alternative<LDXParser::TokenTypes::EOFToken>(token)) {
+            if (std::holds_alternative<XMLParser::TokenTypes::EOFToken>(token)) {
                 break;
             }
         }
