@@ -25,5 +25,5 @@ target_include_directories(ld2prq PRIVATE include)
 target_link_libraries(ld2prq PRIVATE Arrow::arrow_shared Parquet::parquet_shared)
 
 add_executable(ldxdebug)
-target_sources(ldxdebug PRIVATE src/LDXParser.cpp)
+target_sources(ldxdebug PRIVATE src/xml/xml_parser.cpp)
 target_include_directories(ldxdebug PRIVATE include)
