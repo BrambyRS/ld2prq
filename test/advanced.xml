@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Stress test: <tag> brackets > inside comments, & entities, "quotes" -->
+<?render mode="draft"?>
+<document version="1.0">
+  <section name="Main > Introduction">
+    <paragraph id="1">Plain text: 5 > 3 &amp;&amp; 2 &lt; 3</paragraph>
+    <paragraph id="2" note="it's &quot;quoted&quot;">Text with 'raw' apostrophes</paragraph>
+    <paragraph id='3' data='say "hi" &amp; goodbye'>Single-quoted attrs &amp; entities</paragraph>
+    <item code="A&gt;B" value="4.02218646000000000e+08"/>
+    <item code="C" value="&#49;&#50;&#51;"></item>
+    <item code="D" value="0" />
+  </section>
+  <section name="Empty">
+    <paragraph id="4">
+    </paragraph>
+  </section>
+  <metadata>
+    <entry key="temperature" unit="&#176;C">21</entry>
+    <entry key="raw"><![CDATA[Raw <text> & "quotes" > here]]></entry>
+    <entry key="empty"></entry>
+  </metadata>
+</document>
