@@ -75,7 +75,29 @@ struct Text {
  *
  * Typically contains the version and encoding information.
  */
-struct XMLDeclaration {};
+struct XMLDeclaration {
+    uint8_t version_major;
+    uint8_t version_minor;
+    std::string encoding;
+};
+
+/**
+ * @brief Represents a processing instruction within the XML content.
+ *
+ * Contains the target and data of the processing instruction.
+ */
+struct ProcessingInstruction {
+    std::string target;
+    std::string data;
+};
+
+/**
+ * @brief Represents any unsupported token type within the XML content.
+ *
+ * This token is used to indicate that the parser encountered a token that it does not support.
+ * It is not considered an error, just a way to signal unsupported content.
+ */
+struct UnsupportedToken {};
 
 /**
  * @brief Represents the end of the XML document.
@@ -92,7 +114,8 @@ struct EOFToken {};
  * in the TokenTypes namespace.
  */
 typedef std::variant<TokenTypes::StartTag, TokenTypes::EndTag, TokenTypes::Text,
-                     TokenTypes::XMLDeclaration, TokenTypes::EOFToken>
+                     TokenTypes::XMLDeclaration, TokenTypes::ProcessingInstruction,
+                     TokenTypes::UnsupportedToken, TokenTypes::EOFToken>
     Token;
 /**
  * @brief Retrieves the next token from the XML content of the provided tokenizer.
