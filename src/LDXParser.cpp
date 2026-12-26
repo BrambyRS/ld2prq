@@ -3,7 +3,121 @@
 #include "LDXParser.hpp"
 
 /**
+ * @brief Parses the tag name from a given XML tag content string
+ *
+ * @param tokenizer The tokenizer containing the XML content
+ * @param tag_end The end position of the tag content to parse
+ * @return The name of the tag
+ */
+std::string parse_tag_name(XMLParser::Tokenizer& tokenizer, size_t tag_end) {
+
+    // Skip '<'
+    if (tokenizer.content[tokenizer.cursor_position] == '<') {
+        tokenizer.cursor_position++;
+    }
+
+    // Skip '/' if it's an end tag
+    if (tokenizer.content[tokenizer.cursor_position] == '/') {
+        tokenizer.cursor_position++;
+    }
+
+    // Read until we hit a space or '>'
+    size_t start = tokenizer.cursor_position;
+    while (tokenizer.cursor_position < tag_end &&
+           tokenizer.content[tokenizer.cursor_position] != ' ' &&
+           tokenizer.content[tokenizer.cursor_position] != '>') {
+        tokenizer.cursor_position++;
+    }
+
+    return tokenizer.content.substr(start, tokenizer.cursor_position - start);
+}
+
+/**
+ * @brief Parses attributes from an XML tag
+ *
+ * @param tokenizer The tokenizer containing the XML content
+ * @param tag_end The end position of the tag content to parse
+ * @return A map of attribute names to their values
+ *
+ */
+std::map<std::string, std::string> parse_attributes(XMLParser::Tokenizer& tokenizer,
+                                                    size_t tag_end) {
+
+    std::map<std::string, std::string> attributes;
+
+    // Return quickly if the next character is '>' closes the tag (no attributes to parse)
+    if (tokenizer.content[tokenizer.cursor_position] == '>') {
+        return attributes;
+    }
+
+    // Parser state variables
+    uint8_t state = 0; // 0 = none, 1 = in_key, 2 = in_value && !in_quote, 3 = in_value && in_quote
+    char quote_char = '\0';
+    size_t content_start;
+    size_t content_length = 0;
+
+    std::string key;
+    std::string value;
+
+    while (tokenizer.cursor_position < tag_end) {
+
+        switch (state) {
+        case 0:
+            // If we are in state 0 and encounter a non-whitespace character
+            // move to the in_key state
+            if (tokenizer.content[tokenizer.cursor_position] != ' ') {
+                state = 1; // in_key
+                content_start = tokenizer.cursor_position;
+                content_length = 0;
+            }
+            break;
+        case 1:
+            // If we are in state 1 and encounter a space or '=' character,
+            // we have reached the end of the key so we change to the in_value && !in_quote state
+            // Otherwise we increment the content length
+            if (tokenizer.content[tokenizer.cursor_position] == ' ' ||
+                tokenizer.content[tokenizer.cursor_position] == '=') {
+                key = tokenizer.content.substr(content_start, content_length);
+                state = 2; // in_value && !in_quote
+            }
+            break;
+        case 2:
+            // If we are in state 2, we need to look for the first quote character
+            // to move to the in_value && in_quote state
+            if (tokenizer.content[tokenizer.cursor_position] == '"' ||
+                tokenizer.content[tokenizer.cursor_position] == '\'') {
+                quote_char = tokenizer.content[tokenizer.cursor_position];
+                state = 3; // in_value && in_quote
+                content_start =
+                    ++tokenizer.cursor_position; // Skip past the opening quote character
+                content_length = 0;
+            }
+            break;
+        case 3:
+            // If we are in state 3, we are looking for the closing quote character
+            // We save the key-value pair once we find it and reset to the none state
+            if (tokenizer.content[tokenizer.cursor_position] == quote_char) {
+                value = tokenizer.content.substr(content_start, content_length);
+                attributes[key] = value;
+                key.clear();
+                value.clear();
+                state = 0; // back to none
+            }
+        }
+
+        // Advance the cursor and content length
+        tokenizer.cursor_position++;
+        content_length++;
+    }
+
+    return attributes;
+}
+
+/**
  * @brief Parses an XML declaration from the tokenizer
+ *
+ * @param tokenizer The tokenizer containing the XML content
+ * @return An XMLDeclaration token
  */
 XMLParser::TokenTypes::XMLDeclaration parse_xml_declaration(XMLParser::Tokenizer& tokenizer) {
     // For now, just find the closing '?>' and return an empty XMLDeclaration token
@@ -36,18 +150,26 @@ XMLParser::Token parse_generic_tag(XMLParser::Tokenizer& tokenizer) {
     bool is_end_tag = tokenizer.content[tokenizer.cursor_position] == '/';
     bool is_self_closing = false;
 
-    // For now, just find the closing '>' and return an empty StartTag or EndTag token
-    while (tokenizer.content[tokenizer.cursor_position] != '>') {
-        tokenizer.cursor_position++;
+    size_t tag_end = tokenizer.cursor_position;
 
-        if (tokenizer.cursor_position >= tokenizer.content.size()) {
+    // Find the closing '>' of the tag
+    while (tokenizer.content[tag_end] != '>') {
+        tag_end++;
+
+        if (tag_end >= tokenizer.content.size()) {
             throw std::runtime_error("Unexpected end of input while parsing XML declaration");
         }
     }
 
-    if (tokenizer.content[tokenizer.cursor_position - 1] == '/') {
+    // Check if it's self-closing
+    if (tokenizer.content[tag_end - 1] == '/') {
         is_self_closing = true;
     }
+
+    // First read to find the name, this advances the cursor
+    std::string tag_name = parse_tag_name(tokenizer, tag_end);
+    // Then read the attributes, this also advances the cursor
+    std::map<std::string, std::string> attributes = parse_attributes(tokenizer, tag_end);
 
     // Increment the cursor to move past the closing '>'
     tokenizer.cursor_position++;
@@ -58,9 +180,9 @@ XMLParser::Token parse_generic_tag(XMLParser::Tokenizer& tokenizer) {
     }
 
     if (is_end_tag) {
-        return XMLParser::TokenTypes::EndTag{};
+        return XMLParser::TokenTypes::EndTag{tag_name};
     } else {
-        return XMLParser::TokenTypes::StartTag{};
+        return XMLParser::TokenTypes::StartTag{tag_name, attributes, is_self_closing};
     }
 }
 
@@ -130,9 +252,16 @@ int main(int argc, char* argv[]) {
                 std::cout << "XML Declaration found." << std::endl;
             } else if (std::holds_alternative<XMLParser::TokenTypes::Text>(token)) {
                 std::cout << "Text content found." << std::endl;
-            } else if (std::holds_alternative<XMLParser::TokenTypes::StartTag>(token) ||
-                       std::holds_alternative<XMLParser::TokenTypes::EndTag>(token)) {
-                std::cout << "Generic tag found." << std::endl;
+            } else if (std::holds_alternative<XMLParser::TokenTypes::StartTag>(token)) {
+                std::cout << "Start tag '" << std::get<XMLParser::TokenTypes::StartTag>(token).name
+                          << "' found." << std::endl;
+                for (const auto& [key, value] :
+                     std::get<XMLParser::TokenTypes::StartTag>(token).attributes) {
+                    std::cout << "  Attribute '" << key << "' = '" << value << "'" << std::endl;
+                }
+            } else if (std::holds_alternative<XMLParser::TokenTypes::EndTag>(token)) {
+                std::cout << "End tag '" << std::get<XMLParser::TokenTypes::EndTag>(token).name
+                          << "' found." << std::endl;
             }
             if (std::holds_alternative<XMLParser::TokenTypes::EOFToken>(token)) {
                 break;
