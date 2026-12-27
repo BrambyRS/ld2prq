@@ -30,14 +30,7 @@ struct Tokenizer {
  * @return A Tokenizer initialized with the file content.
  * @throws std::runtime_error If the file cannot be opened.
  */
-xml_tokenizer::Tokenizer initialise_tokenizer(const std::string& file_path) {
-    std::ifstream file(file_path);
-    if (!file.is_open()) {
-        throw std::runtime_error("Failed to open file: " + file_path);
-    }
-    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    return xml_tokenizer::Tokenizer{content, 0};
-}
+xml_tokenizer::Tokenizer initialise_tokenizer(const std::string& file_path);
 
 namespace token_types {
 

@@ -279,6 +279,15 @@ xml_tokenizer::token_types::Text parse_text_content(xml_tokenizer::Tokenizer& to
         tokenizer.content.substr(start, tokenizer.cursor_position - start)};
 }
 
+xml_tokenizer::Tokenizer xml_tokenizer::initialise_tokenizer(const std::string& file_path) {
+    std::ifstream file(file_path);
+    if (!file.is_open()) {
+        throw std::runtime_error("Failed to open file: " + file_path);
+    }
+    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    return xml_tokenizer::Tokenizer{content, 0};
+}
+
 xml_tokenizer::Token xml_tokenizer::next_token(xml_tokenizer::Tokenizer& tokenizer) {
     // Skip any leading whitespace or newline characters before determining the next token
     while (tokenizer.cursor_position < tokenizer.content.size() &&
