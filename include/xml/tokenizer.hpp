@@ -39,7 +39,7 @@ xml_tokenizer::Tokenizer initialise_tokenizer(const std::string& file_path) {
     return xml_tokenizer::Tokenizer{content, 0};
 }
 
-namespace TokenTypes {
+namespace token_types {
 
 /**
  * @brief Represents the start tag of an XML element.
@@ -105,7 +105,7 @@ struct UnsupportedToken {};
  * This token is returned when the parser reaches the end of the input content.
  */
 struct EOFToken {};
-} // namespace TokenTypes
+} // namespace token_types
 
 /**
  * @brief Represents a generic token returned by the XML parser.
@@ -113,9 +113,9 @@ struct EOFToken {};
  * This is a variant type that can hold any of the specific token types defined
  * in the TokenTypes namespace.
  */
-typedef std::variant<TokenTypes::StartTag, TokenTypes::EndTag, TokenTypes::Text,
-                     TokenTypes::XMLDeclaration, TokenTypes::ProcessingInstruction,
-                     TokenTypes::UnsupportedToken, TokenTypes::EOFToken>
+typedef std::variant<token_types::StartTag, token_types::EndTag, token_types::Text,
+                     token_types::XMLDeclaration, token_types::ProcessingInstruction,
+                     token_types::UnsupportedToken, token_types::EOFToken>
     Token;
 /**
  * @brief Retrieves the next token from the XML content of the provided tokenizer.
