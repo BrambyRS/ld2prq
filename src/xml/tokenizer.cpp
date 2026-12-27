@@ -9,7 +9,7 @@
  * @return The position of the '>' character that ends the tag
  * @throws std::runtime_error if the end of the tag is not found before the end of the content
  */
-size_t find_tag_end(XMLParser::Tokenizer& tokenizer) {
+size_t find_tag_end(xml_tokenizer::Tokenizer& tokenizer) {
 
     size_t pos = tokenizer.cursor_position;
 
@@ -61,7 +61,7 @@ size_t find_tag_end(XMLParser::Tokenizer& tokenizer) {
  * @param tag_end The end position of the tag content to parse
  * @return The name of the tag
  */
-std::string parse_tag_name(XMLParser::Tokenizer& tokenizer, size_t tag_end) {
+std::string parse_tag_name(xml_tokenizer::Tokenizer& tokenizer, size_t tag_end) {
 
     // Skip '<'
     if (tokenizer.content[tokenizer.cursor_position] == '<') {
@@ -84,7 +84,8 @@ std::string parse_tag_name(XMLParser::Tokenizer& tokenizer, size_t tag_end) {
     return tokenizer.content.substr(start, tokenizer.cursor_position - start);
 }
 
-std::string parse_processing_instruction_target(XMLParser::Tokenizer& tokenizer, size_t tag_end) {
+std::string parse_processing_instruction_target(xml_tokenizer::Tokenizer& tokenizer,
+                                                size_t tag_end) {
 
     tokenizer.cursor_position += 2; // Skip '<?'
 
@@ -106,7 +107,7 @@ std::string parse_processing_instruction_target(XMLParser::Tokenizer& tokenizer,
  * @return A map of attribute names to their values
  *
  */
-std::map<std::string, std::string> parse_attributes(XMLParser::Tokenizer& tokenizer,
+std::map<std::string, std::string> parse_attributes(xml_tokenizer::Tokenizer& tokenizer,
                                                     size_t tag_end) {
 
     std::map<std::string, std::string> attributes;
@@ -186,8 +187,8 @@ std::map<std::string, std::string> parse_attributes(XMLParser::Tokenizer& tokeni
  * @return An XMLDeclaration token
  * @throws std::runtime_error if the XML declaration is invalid or malformed
  */
-XMLParser::TokenTypes::XMLDeclaration parse_xml_declaration(XMLParser::Tokenizer& tokenizer,
-                                                            size_t tag_end) {
+xml_tokenizer::TokenTypes::XMLDeclaration parse_xml_declaration(xml_tokenizer::Tokenizer& tokenizer,
+                                                                size_t tag_end) {
 
     std::map<std::string, std::string> attributes = parse_attributes(tokenizer, tag_end);
 
@@ -221,13 +222,13 @@ XMLParser::TokenTypes::XMLDeclaration parse_xml_declaration(XMLParser::Tokenizer
 
     // Increment the cursor to move past the closing '>'
     tokenizer.cursor_position++;
-    return XMLParser::TokenTypes::XMLDeclaration{major_version, minor_version, encoding};
+    return xml_tokenizer::TokenTypes::XMLDeclaration{major_version, minor_version, encoding};
 }
 
 /**
  * @brief Parses a generic tag from the tokenizer
  */
-XMLParser::Token parse_generic_tag(XMLParser::Tokenizer& tokenizer, size_t tag_end) {
+xml_tokenizer::Token parse_generic_tag(xml_tokenizer::Tokenizer& tokenizer, size_t tag_end) {
 
     // If the second character after '<' is '/', it's an end tag
     bool is_end_tag = tokenizer.content[tokenizer.cursor_position + 1] == '/';
@@ -252,16 +253,16 @@ XMLParser::Token parse_generic_tag(XMLParser::Tokenizer& tokenizer, size_t tag_e
     }
 
     if (is_end_tag) {
-        return XMLParser::TokenTypes::EndTag{tag_name};
+        return xml_tokenizer::TokenTypes::EndTag{tag_name};
     } else {
-        return XMLParser::TokenTypes::StartTag{tag_name, attributes, is_self_closing};
+        return xml_tokenizer::TokenTypes::StartTag{tag_name, attributes, is_self_closing};
     }
 }
 
 /**
  * @brief Parses text content from the tokenizer
  */
-XMLParser::TokenTypes::Text parse_text_content(XMLParser::Tokenizer& tokenizer) {
+xml_tokenizer::TokenTypes::Text parse_text_content(xml_tokenizer::Tokenizer& tokenizer) {
     size_t start = tokenizer.cursor_position;
     // Find next '<'
     while (tokenizer.content[tokenizer.cursor_position] != '<') {
@@ -274,11 +275,11 @@ XMLParser::TokenTypes::Text parse_text_content(XMLParser::Tokenizer& tokenizer) 
 
     // Increment the cursor to move past the last character of the text content
     // AFTER extracting the substring, increment the cursor to move past the last character
-    return XMLParser::TokenTypes::Text{
+    return xml_tokenizer::TokenTypes::Text{
         tokenizer.content.substr(start, tokenizer.cursor_position - start)};
 }
 
-XMLParser::Token XMLParser::next_token(XMLParser::Tokenizer& tokenizer) {
+xml_tokenizer::Token xml_tokenizer::next_token(xml_tokenizer::Tokenizer& tokenizer) {
     // Skip any leading whitespace or newline characters before determining the next token
     while (tokenizer.cursor_position < tokenizer.content.size() &&
            (tokenizer.content[tokenizer.cursor_position] == ' ' ||
@@ -290,7 +291,7 @@ XMLParser::Token XMLParser::next_token(XMLParser::Tokenizer& tokenizer) {
 
     // If the next character is the end, return the EOF token
     if (tokenizer.cursor_position >= tokenizer.content.size()) {
-        return XMLParser::TokenTypes::EOFToken{};
+        return xml_tokenizer::TokenTypes::EOFToken{};
     }
 
     // Check if the current character is the start of a tag ('<') or text content
@@ -322,7 +323,7 @@ XMLParser::Token XMLParser::next_token(XMLParser::Tokenizer& tokenizer) {
                 std::string data = tokenizer.content.substr(tokenizer.cursor_position,
                                                             tag_end - tokenizer.cursor_position);
                 tokenizer.cursor_position = tag_end + 1; // Move past the closing '>'
-                return XMLParser::TokenTypes::ProcessingInstruction{pi_target, data};
+                return xml_tokenizer::TokenTypes::ProcessingInstruction{pi_target, data};
             }
         } else if (tokenizer.content[tokenizer.cursor_position + 1] == '!') {
             // Check if it's a comment
@@ -333,7 +334,7 @@ XMLParser::Token XMLParser::next_token(XMLParser::Tokenizer& tokenizer) {
                     throw std::runtime_error("Unexpected end of input inside comment");
                 }
                 tokenizer.cursor_position = comment_end + 3; // Move past the closing '-->'
-                return XMLParser::TokenTypes::UnsupportedToken{};
+                return xml_tokenizer::TokenTypes::UnsupportedToken{};
             } else {
                 // Find the end tag and skip this element, it's not supported
                 size_t end_tag = tokenizer.content.find('>', tokenizer.cursor_position);
@@ -342,7 +343,7 @@ XMLParser::Token XMLParser::next_token(XMLParser::Tokenizer& tokenizer) {
                         "Unexpected end of input inside declaration starting with '!'");
                 }
                 tokenizer.cursor_position = end_tag + 1; // Move past the closing '>'
-                return XMLParser::TokenTypes::UnsupportedToken{};
+                return xml_tokenizer::TokenTypes::UnsupportedToken{};
             }
         } else {
             return parse_generic_tag(tokenizer, tag_end);

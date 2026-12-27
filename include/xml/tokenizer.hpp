@@ -5,7 +5,7 @@
 #include <variant>
 #include <fstream>
 
-namespace XMLParser {
+namespace xml_tokenizer {
 
 /**
  * @brief Maintains the state of the XML parser tokenizer.
@@ -30,13 +30,13 @@ struct Tokenizer {
  * @return A Tokenizer initialized with the file content.
  * @throws std::runtime_error If the file cannot be opened.
  */
-XMLParser::Tokenizer initialise_tokenizer(const std::string& file_path) {
+xml_tokenizer::Tokenizer initialise_tokenizer(const std::string& file_path) {
     std::ifstream file(file_path);
     if (!file.is_open()) {
         throw std::runtime_error("Failed to open file: " + file_path);
     }
     std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    return XMLParser::Tokenizer{content, 0};
+    return xml_tokenizer::Tokenizer{content, 0};
 }
 
 namespace TokenTypes {
@@ -124,6 +124,6 @@ typedef std::variant<TokenTypes::StartTag, TokenTypes::EndTag, TokenTypes::Text,
  * @return The next token as a Token variant.
  * @throws std::runtime_error If an unexpected end of input or invalid token is encountered.
  */
-XMLParser::Token next_token(XMLParser::Tokenizer& tokenizer);
+xml_tokenizer::Token next_token(xml_tokenizer::Tokenizer& tokenizer);
 
-} // namespace XMLParser
+} // namespace xml_tokenizer
