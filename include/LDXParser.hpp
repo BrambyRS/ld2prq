@@ -1,15 +1,18 @@
 #pragma once
+
+#include <cstdint>
+#include <string>
 #include <vector>
 
 /**
  * @brief Structure to hold content from LDX files.
  *
  * Contains the number of laps and the lap times for each lap (as an
- * integer number of milliseconds).
+ * integer number of microseconds).
  */
 struct LDXContent {
-    unsigned int n_laps;
-    std::vector<unsigned int> lap_times;
+    uint64_t n_laps;
+    std::vector<uint64_t> lap_times;
 };
 
 /**
