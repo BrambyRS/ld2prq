@@ -101,21 +101,3 @@ void print_element(const xml_parser::Element& element, int indent = 0) {
         print_element(child, indent + 1);
     }
 }
-
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " <xml_file_path>" << std::endl;
-        return 1;
-    }
-    std::string file_path = argv[1];
-    try {
-        xml_parser::Element root = xml_parser::parse(file_path);
-        std::cout << "Root element: " << root.name << std::endl;
-        print_element(root);
-
-    } catch (const std::exception& e) {
-        std::cerr << "Error: " << e.what() << std::endl;
-        return 1;
-    }
-    return 0;
-}
