@@ -77,27 +77,3 @@ xml_parser::Element xml_parser::parse(const std::string& file_path) {
     size_t index = 1;
     return element_parser(tokens, index);
 }
-
-void print_element(const xml_parser::Element& element, int indent = 0) {
-    for (int i = 0; i < indent; ++i) {
-        std::cout << "  ";
-    }
-    std::cout << "Element: " << element.name << std::endl;
-
-    for (const auto& attr : element.attributes) {
-        for (int i = 0; i < indent + 1; ++i) {
-            std::cout << "  ";
-        }
-        std::cout << "Attribute: " << attr.first << " = " << attr.second << std::endl;
-    }
-
-    if (!element.text.empty()) {
-        for (int i = 0; i < indent + 1; ++i) {
-            std::cout << "  ";
-        }
-        std::cout << "Text: " << element.text << std::endl;
-    }
-    for (const auto& child : element.children) {
-        print_element(child, indent + 1);
-    }
-}
