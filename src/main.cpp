@@ -11,9 +11,11 @@
 #include <parquet/arrow/writer.h>
 
 #include "LDParser.hpp"
+#include "LDXParser.hpp"
 
 static void ok(const arrow::Status& s) {
-    if (!s.ok()) throw std::runtime_error("Arrow: " + s.ToString());
+    if (!s.ok())
+        throw std::runtime_error("Arrow: " + s.ToString());
 }
 
 template <typename BuilderT>
@@ -26,9 +28,8 @@ static std::shared_ptr<arrow::Array> finish(BuilderT& b) {
 static void write_parquet(const std::shared_ptr<arrow::Table>& table,
                           const std::filesystem::path& path) {
     auto out = arrow::io::FileOutputStream::Open(path.string()).ValueOrDie();
-    auto props = parquet::WriterProperties::Builder()
-                     .compression(parquet::Compression::SNAPPY)
-                     ->build();
+    auto props =
+        parquet::WriterProperties::Builder().compression(parquet::Compression::SNAPPY)->build();
     ok(parquet::arrow::WriteTable(*table, arrow::default_memory_pool(), out, 1 << 20, props));
 }
 
@@ -42,6 +43,13 @@ int main(int argc, const char** argv) {
         }
     } else {
         std::cerr << "Usage: ld2prq <file.ld>\n";
+        return 1;
+    }
+
+    // Check for the associated ldx file
+    const std::filesystem::path ldx_path = std::filesystem::path(ld_path).replace_extension(".ldx");
+    if (!std::filesystem::exists(ldx_path)) {
+        std::cerr << "Associated LDX file does not exist: " << ldx_path << "\n";
         return 1;
     }
 
@@ -100,6 +108,15 @@ int main(int argc, const char** argv) {
     LDVenue venue(ld_file, event.venue_ptr);
     LDVehicle vehicle(ld_file, venue.vehicle_ptr);
 
+    // Read LDX content
+    LDXContent ldx_content;
+    try {
+        ldx_content = parse_ldx(ldx_path);
+    } catch (const std::exception& e) {
+        std::cerr << "Error parsing LDX file: " << e.what() << "\n";
+        return 1;
+    }
+
     // ── Build .prq (continuous channel data) ─────────────────────────────────
     // All channels are resampled to a common time axis at max_freq using
     // zero-order hold (each sample repeated for the duration it was current).
@@ -109,7 +126,8 @@ int main(int argc, const char** argv) {
     {
         const double dt = 1.0 / max_freq;
         std::vector<double> t(max_rows);
-        for (uint64_t i = 0; i < max_rows; ++i) t[i] = i * dt;
+        for (uint64_t i = 0; i < max_rows; ++i)
+            t[i] = i * dt;
         arrow::DoubleBuilder b;
         ok(b.AppendValues(t));
         fields.push_back(arrow::field("time_s", arrow::float64(), /*nullable=*/false));
@@ -127,10 +145,10 @@ int main(int argc, const char** argv) {
         const bool is_int = (cd.meta->sample_type == SampleType::Int16 ||
                              cd.meta->sample_type == SampleType::Int32);
         const double scale_mul = is_int ? static_cast<double>(cd.meta->mul) : 1.0;
-        const double scale_div = is_int
-            ? (cd.meta->scale != 0 ? static_cast<double>(cd.meta->scale) : 1.0)
-              * std::pow(10.0, static_cast<double>(cd.meta->dec_exp))
-            : 1.0;
+        const double scale_div =
+            is_int ? (cd.meta->scale != 0 ? static_cast<double>(cd.meta->scale) : 1.0) *
+                         std::pow(10.0, static_cast<double>(cd.meta->dec_exp))
+                   : 1.0;
         const double scale_shift = is_int ? static_cast<double>(cd.meta->shift) : 0.0;
 
         std::vector<float> col(max_rows);
@@ -147,17 +165,15 @@ int main(int argc, const char** argv) {
         arrays.push_back(finish(b));
 
         std::cout << "  [" << cd.meta->freq << " Hz, " << n << " samples"
-                  << "  shift=" << cd.meta->shift
-                  << "  mul=" << cd.meta->mul
-                  << "  scale=" << cd.meta->scale
-                  << "  dec_exp=" << cd.meta->dec_exp << "] "
+                  << "  shift=" << cd.meta->shift << "  mul=" << cd.meta->mul
+                  << "  scale=" << cd.meta->scale << "  dec_exp=" << cd.meta->dec_exp << "] "
                   << cd.meta->name << " (" << cd.meta->unit << ")\n";
     }
 
     const auto prq_path = out_dir / (ld_stem + ".prq");
     write_parquet(arrow::Table::Make(arrow::schema(fields), arrays), prq_path);
-    std::cout << "\nWrote " << prq_path.filename().string()
-              << "  (" << max_rows << " rows × " << arrays.size() << " cols)\n";
+    std::cout << "\nWrote " << prq_path.filename().string() << "  (" << max_rows << " rows × "
+              << arrays.size() << " cols)\n";
 
     // ── Build .prqm (session metadata json) ──────────────────────────────────
 
@@ -172,20 +188,14 @@ int main(int argc, const char** argv) {
     prqm["time"] = header.time;
     prqm["num_channels"] = static_cast<int32_t>(loaded.size());
     prqm["event_metadata"] = {
-        {"name", event.name},
-        {"session", event.session},
-        {"comment", event.comment}
-    };
-    prqm["venue_metadata"] = {
-        {"name", venue.name}
-    };
-    prqm["vehicle_metadata"] = {
-        {"id", vehicle.id},
-        {"weight", vehicle.weight},
-        {"type", vehicle.type},
-        {"comment", vehicle.comment}
-    };
-
+        {"name", event.name}, {"session", event.session}, {"comment", event.comment}};
+    prqm["venue_metadata"] = {{"name", venue.name}};
+    prqm["vehicle_metadata"] = {{"id", vehicle.id},
+                                {"weight", vehicle.weight},
+                                {"type", vehicle.type},
+                                {"comment", vehicle.comment}};
+    prqm["number_of_laps"] = static_cast<int32_t>(ldx_content.lap_times.size());
+    prqm["lap_times"] = nlohmann::json(ldx_content.lap_times);
 
     auto str_arr = [](const std::string& val) -> std::shared_ptr<arrow::Array> {
         arrow::StringBuilder b;

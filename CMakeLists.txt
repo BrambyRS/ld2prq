@@ -20,6 +20,6 @@ find_package(Arrow REQUIRED)
 find_package(Parquet REQUIRED)
 
 add_executable(ld2prq)
-target_sources(ld2prq PRIVATE src/main.cpp src/LDParser.cpp)
+target_sources(ld2prq PRIVATE src/main.cpp src/LDParser.cpp src/LDXParser.cpp src/xml/tokenizer.cpp src/xml/parser.cpp)
 target_include_directories(ld2prq PRIVATE include)
 target_link_libraries(ld2prq PRIVATE Arrow::arrow_shared Parquet::parquet_shared)
