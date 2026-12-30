@@ -73,6 +73,19 @@ LDXContent parse_ldx(const std::string& file_name) {
         if (marker.name != "Marker") {
             throw std::runtime_error("Expected Marker element");
         }
+
+        // Only check if `class` is "BCN"
+        std::string class_attr;
+        try {
+            class_attr = marker.attributes["class"];
+        } catch (const std::exception& e) {
+            throw std::runtime_error(std::string("Error getting class attribute: ") + e.what());
+        }
+
+        if (class_attr != "BCN") {
+            continue;
+        }
+
         std::string time_attr;
         try {
             time_attr = marker.attributes["Time"];
