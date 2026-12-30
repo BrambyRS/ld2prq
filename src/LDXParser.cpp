@@ -82,9 +82,6 @@ LDXContent parse_ldx(const std::string& file_name) {
 
         unsigned int this_crossing_time = std::stoul(time_attr);
         lap_times[i] = this_crossing_time - last_crossing_time;
-        if (lap_times[i] < 0) {
-            throw std::runtime_error("Lap time cannot be negative.");
-        }
         last_crossing_time = this_crossing_time;
     }
 
