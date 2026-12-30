@@ -143,6 +143,18 @@ uint64_t parse_time(const std::string& time_str) {
     return value;
 }
 
+/**
+ * @brief Finds a direct child element by name.
+ *
+ * Searches the immediate children of @p parent for the first element whose
+ * name matches @p name. Only direct children are considered; nested lookups
+ * are handled by get_nested_field().
+ *
+ * @param parent The element whose children are searched.
+ * @param name   The name of the child element to find.
+ * @return A copy of the matching child element.
+ * @throws std::runtime_error if no child with the given name exists.
+ */
 xml_parser::Element get_field(const xml_parser::Element& parent, const std::string& name) {
     for (const xml_parser::Element& child : parent.children) {
         if (child.name == name) {
@@ -153,6 +165,21 @@ xml_parser::Element get_field(const xml_parser::Element& parent, const std::stri
     throw std::runtime_error("Field not found: " + name);
 }
 
+/**
+ * @brief Finds a nested element by following a dot-separated path.
+ *
+ * Splits @p name on '.' and walks the element tree one level per component,
+ * starting from @p parent. For example, "Layers.Layer.MarkerBlock.MarkerGroup"
+ * selects the MarkerGroup inside the first MarkerBlock inside the first Layer
+ * inside the first Layers element. At each level only the first matching
+ * child is followed; later siblings with the same name are ignored.
+ *
+ * @param parent The element to start the search from.
+ * @param name   Dot-separated path of element names to follow.
+ * @return A copy of the element at the end of the path.
+ * @throws std::runtime_error if any component of the path is not found; the
+ *         message names the failing component.
+ */
 xml_parser::Element get_nested_field(const xml_parser::Element& parent, const std::string& name) {
     // Strip field names at each point
     std::vector<std::string> field_names;
