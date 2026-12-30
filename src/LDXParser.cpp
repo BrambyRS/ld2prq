@@ -77,7 +77,7 @@ LDXContent parse_ldx(const std::string& file_name) {
         // Only check if `class` is "BCN"
         std::string class_attr;
         try {
-            class_attr = marker.attributes["class"];
+            class_attr = marker.attributes["ClassName"];
         } catch (const std::exception& e) {
             throw std::runtime_error(std::string("Error getting class attribute: ") + e.what());
         }
